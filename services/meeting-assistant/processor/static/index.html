@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meeting Assistant</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6fed'/%3E%3Crect x='7' y='13' width='3' height='6' rx='1.5' fill='white'/%3E%3Crect x='12' y='9' width='3' height='14' rx='1.5' fill='white'/%3E%3Crect x='17' y='11' width='3' height='10' rx='1.5' fill='white'/%3E%3Crect x='22' y='14' width='3' height='4' rx='1.5' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/">Meeting Assistant</a>
+  <nav>
+    <a href="#/" class="navlink" id="nav-list" hidden>Meetings</a>
+    <a href="#/glossary" class="navlink" id="nav-gl" hidden>Glossary</a>
+    <a href="#/new" class="btn primary small" id="nav-new">New meeting</a>
+    <button class="btn ghost small" id="nav-logout" hidden>Log out</button>
+  </nav>
+</header>
+<div id="recbar" class="recbar" hidden></div>
+<main id="view"></main>
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

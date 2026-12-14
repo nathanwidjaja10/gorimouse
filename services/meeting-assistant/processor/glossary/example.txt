@@ -1,0 +1,14 @@
+# Example glossary. One term per line:
+#   term | alias1, alias2 | kind | note | auto (yes/no)
+# kind is one of: name, term, abbreviation, product. Only the term is required.
+# Load it with:  python -m app.seed_glossary glossary/example.txt "Acme Corp"
+# or paste it into the Import dialog on the Glossary tab.
+Acme Corp | acme corporation, ack me corp | name | The company hosting the meetings | no
+Project Phoenix | project fenix, phoenix project | name | Internal codename for the platform rewrite | yes
+Jane Doe | jane dough, jain doe | name | Engineering manager | no
+KPI | kay pee eye | abbreviation | Key Performance Indicator | yes
+OKR | oh kay are | abbreviation | Objectives and Key Results | yes
+Kubernetes | cooper netties, kubernetties | product | Container orchestration platform | yes
+staging | stage ing | term | The pre-production environment | no
+sprint planning | sprint planing | term | Meeting that opens each two-week sprint | no
+post-mortem | postmortem, post mortem | term | Review held after an incident | no

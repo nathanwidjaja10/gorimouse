@@ -1,0 +1,33 @@
+{
+  "threshold_percent": 20,
+  "gauge_max_percent": 50,
+  "services": [
+    {
+      "id": "office",
+      "name": "Office Board",
+      "detail": "Pixel-art status board and receiver of the Claude Code hook events, port 8060",
+      "ports": [8060],
+      "command": "exec python3 \"__GORIMOUSE_HOME__/office/server.py\"",
+      "open_url": "http://127.0.0.1:8060/",
+      "open_after_start": false
+    },
+    {
+      "id": "meeting",
+      "name": "Meeting Assistant",
+      "detail": "Meeting transcription and notes backend (FastAPI), port 8000",
+      "ports": [8000],
+      "command": "cd \"__GORIMOUSE_HOME__/services/meeting-assistant/processor\" && set -a && . ../.env && set +a && exec .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000",
+      "open_url": "http://127.0.0.1:8000",
+      "open_after_start": false
+    },
+    {
+      "id": "screenshot",
+      "name": "AutoScreenshot",
+      "detail": "Periodic automatic screenshots (macOS app); built on first start if missing",
+      "command": "cd \"__GORIMOUSE_HOME__/services/auto-screenshot\" && { [ -d AutoScreenshot.app ] || ./build.sh; } && exec open AutoScreenshot.app",
+      "open_after_start": false,
+      "measure_match": ["^__GORIMOUSE_HOME__/services/auto-screenshot/AutoScreenshot.app/Contents/MacOS/AutoScreenshot"],
+      "kill_match": ["^__GORIMOUSE_HOME__/services/auto-screenshot/AutoScreenshot.app/Contents/MacOS/AutoScreenshot"]
+    }
+  ]
+}

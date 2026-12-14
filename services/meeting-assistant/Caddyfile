@@ -1,0 +1,10 @@
+{$DOMAIN} {
+	# limit for uploading a full recording file
+	request_body {
+		max_size 2GB
+	}
+	reverse_proxy processor:8000 {
+		# SSE must be passed straight through, not buffered
+		flush_interval -1
+	}
+}

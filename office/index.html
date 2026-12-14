@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Office Board</title>
+<style>
+  :root { --bg:#14152b; --panel:#1d1f3d; --line:#2d3060; --text:#f1f2ff; --dim:#9aa0c8; --ok:#80ed99; --warn:#ff6b6b; --gold:#f9c74f; }
+  body[data-theme=night] { --bg:#120c2e; --panel:#1c1442; --line:#2b6f96; }
+  body[data-theme=control] { --bg:#141b18; --panel:#202c27; --line:#4a6a5c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; padding:12px 16px; background:var(--panel); border-bottom:2px solid var(--line); }
+  h1 { font-size:16px; margin:0; letter-spacing:.5px; }
+  .chip { padding:2px 10px; border-radius:999px; background:#2a2d57; font-size:12px; }
+  .chip.warn { background:var(--warn); color:#2b0a0a; font-weight:700; }
+  .chip.ok { background:#1f4d33; color:var(--ok); }
+  #clock { color:var(--dim); font-size:12px; }
+  #theme-btn { margin-left:auto; font:inherit; font-size:12px; color:var(--text); background:#2a2d57; border:1px solid var(--line); border-radius:999px; padding:2px 12px; cursor:pointer; }
+  #theme-btn:hover { background:#383c75; }
+  #banner { display:none; padding:8px 16px; background:#4a1d1d; color:#ffd6d6; font-size:13px; }
+  main { padding:12px 16px 24px; }
+  canvas { display:block; margin:0 auto; border:2px solid var(--line); border-radius:6px; }
+  #tip { position:fixed; display:none; pointer-events:none; background:#000d; color:#fff; padding:6px 10px; border-radius:6px; font-size:12px; max-width:340px; z-index:5; white-space:pre-wrap; }
+  footer { color:var(--dim); font-size:11px; text-align:center; padding:0 16px 16px; }
+  #pins { display:none; padding:10px 16px 0; }
+  #pins h2 { font-size:12px; color:var(--dim); margin:0 0 6px; font-weight:600; }
+  #pins .row { display:flex; flex-wrap:wrap; gap:6px; }
+  .pin { display:flex; align-items:center; gap:7px; font:inherit; font-size:12px; color:var(--text); background:#2a2d57; border:1px solid var(--line); border-radius:999px; padding:3px 11px 3px 9px; cursor:pointer; max-width:290px; }
+  .pin:hover { background:#383c75; }
+  .pin .dot { width:8px; height:8px; border-radius:50%; flex:none; background:#6c7099; }
+  .pin .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pin .sub { color:var(--dim); font-size:11px; flex:none; }
+  #modal { display:none; position:fixed; inset:0; background:#000a; z-index:10; align-items:center; justify-content:center; padding:16px; }
+  #modal.open { display:flex; }
+  #modal .card { background:var(--panel); border:2px solid var(--line); border-radius:10px; width:min(540px,100%); padding:16px; }
+  #modal h3 { margin:0 0 2px; font-size:15px; }
+  #m-meta { color:var(--dim); font-size:12px; margin-bottom:10px; white-space:pre-wrap; }
+  #m-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+  #m-chips button, #modal .btns button { font:inherit; font-size:12px; color:var(--text); background:#2a2d57; border:1px solid var(--line); border-radius:999px; padding:4px 12px; cursor:pointer; }
+  #m-chips button:hover, #modal .btns button:hover { background:#383c75; }
+  #m-text { width:100%; min-height:84px; resize:vertical; font:inherit; font-size:13px; color:var(--text); background:#0e0f22; border:1px solid var(--line); border-radius:6px; padding:8px; }
+  #modal .btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  #modal .btns .primary { background:#1f4d33; color:var(--ok); border-color:#2f7a4f; font-weight:700; }
+  #modal .btns button:disabled { opacity:.4; cursor:default; }
+  #m-msg { color:var(--gold); font-size:12px; margin-top:8px; min-height:16px; }
+  canvas.clickable { cursor:pointer; }
+  #focus-btn { font:inherit; font-size:12px; color:var(--text); background:#2a2d57; border:1px solid var(--line); border-radius:999px; padding:2px 12px; cursor:pointer; }
+  #focus-btn:hover { background:#383c75; }
+  #focus-exit { display:none; position:fixed; top:8px; right:8px; z-index:7; font:inherit; font-size:11px; color:var(--text); background:#000a; border:1px solid var(--line); border-radius:999px; padding:3px 11px; cursor:pointer; opacity:.25; transition:opacity .15s; }
+  #focus-exit:hover, #focus-exit:focus-visible { opacity:1; }
+  /* Focus mode: only the office canvas, filling the window; a server-down banner still overlays the top. */
+  body.focus { overflow:hidden; }
+  body.focus header, body.focus #pins, body.focus footer { display:none !important; }
+  body.focus #banner { position:fixed; top:0; left:0; right:0; z-index:6; }
+  body.focus main { padding:0; height:100vh; overflow-x:hidden; overflow-y:auto; }
+  body.focus canvas { margin:0; border:0; border-radius:0; }
+  body.focus #focus-exit { display:block; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Office Board</h1>
+  <span id="c-work" class="chip">0 working</span>
+  <span id="c-wait" class="chip">0 waiting for you</span>
+  <span id="c-all" class="chip">0 chat</span>
+  <button id="theme-btn" type="button" title="Switch room style"></button>
+  <button id="focus-btn" type="button" title="Show only the office area (shortcut: F)">Office focus (F)</button>
+  <span id="clock"></span>
+</header>
+<div id="banner"></div>
+<button id="focus-exit" type="button" title="Back to the full view (Esc or F)">Exit focus (F)</button>
+<section id="pins"><h2>Pinned in Claude (click to call)</h2><div class="row" id="pins-row"></div></section>
+<main><canvas id="cv"></canvas></main>
+<div id="tip"></div>
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
+  <div class="card">
+    <h3 id="m-title"></h3>
+    <div id="m-meta"></div>
+    <div id="m-chips"></div>
+    <textarea id="m-text" placeholder="Type a prompt, or pick a quick button above"></textarea>
+    <div class="btns">
+      <button id="m-go" class="primary" type="button">Copy prompt &amp; open chat</button>
+      <button id="m-open" type="button">Open chat only</button>
+      <button id="m-copy" type="button">Copy only</button>
+      <button id="m-close" type="button">Close</button>
+    </div>
+    <div id="m-msg"></div>
+  </div>
+</div>
+<footer>Receives Claude Code hook events on 127.0.0.1 only. Roles, per-project characters and the quick prompt buttons are set in roles.json. Click a character or a chip to call a chat.</footer>
+<script>
+'use strict';
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const tip = document.getElementById('tip');
+const CELL_W = 64, CELL_H = 80, HEAD_H = 118;
+const SKIN = ['#f6d2b0', '#e8b98f', '#c98e63'];
+const HAIR = ['#3b2a20', '#1f1f2e', '#8a4b2a', '#d9a441', '#6b3fa0', '#2f7d6b', '#c0392b'];
+const SHIRT = ['#ef6c57', '#4cc9f0', '#80ed99', '#f9c74f', '#b388eb', '#ff8fab', '#90be6d', '#f8961e'];
+const STATE_COLOR = { working: '#80ed99', thinking: '#4cc9f0', waiting: '#ff6b6b', done: '#f9c74f', idle: '#6c7099', gone: '#444' };
+
+// Two room styles, switched with the header button and remembered in this browser.
+// night: rainy city at night (purple/teal). control: rusty control room at sunset (olive/red/cyan).
+const WALL_H = 52;
+const THEMES = {
+  night: { name: 'City Night', deskTop: '#c8705c', deskFront: '#7a3a4a', deskEdge: '#e08a6a', deskLeg: '#4a2438' },
+  control: { name: 'Control Room', deskTop: '#3f5c66', deskFront: '#222f38', deskEdge: '#4fd8ee', deskLeg: '#161e24' },
+};
+let themeKey = 'night';
+try { const v = localStorage.getItem('office-board-theme'); if (THEMES[v]) themeKey = v; } catch (e) { /* storage blocked: keep the default */ }
+let TH = THEMES[themeKey];
+function applyTheme(k) {
+  themeKey = k; TH = THEMES[k];
+  document.body.dataset.theme = k;
+  document.getElementById('theme-btn').textContent = 'Style: ' + TH.name + ' ⇄';
+  try { localStorage.setItem('office-board-theme', k); } catch (e) { /* storage blocked: the choice lasts until reload */ }
+}
+
+let data = { sessions: [], you: {}, source: 'loading' };
+let fetchFailed = false;
+let S = 3, DPR = 1, LW = 256, LH = 200, hits = [];
+// Focus mode: only the canvas, filling the window; the scene picks the biggest whole-device-pixel scale that
+// still fits, so pixels stay crisp while the office grows or shrinks with the window. FS scales the text with it.
+let focus = false, FS = 1;
+
+function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); }
+function text(str, lx, ly, color, px, opts) {
+  opts = opts || {};
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const k = S * DPR;
+  ctx.font = (opts.bold ? 'bold ' : '') + Math.round(px * DPR * FS) + 'px ui-monospace, Menlo, monospace';
+  ctx.textAlign = opts.align || 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = color;
+  ctx.fillText(str, lx * k, ly * k);
+  ctx.restore();
+}
+function cut(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+function ago(sec) { if (sec < 90) return Math.round(sec) + ' s'; if (sec < 5400) return Math.round(sec / 60) + ' min'; return Math.round(sec / 3600) + ' h'; }
+
+// One character kind per project (environment), so a chat's desk shows at a glance which project it belongs to.
+// roles.json `project_styles` pins a project to a kind; otherwise the kind comes from a hash of the project name.
+const SPECIES = ['human', 'cat', 'robot', 'bunny', 'bear', 'frog'];
+const SPECIES_NAME = { human: 'human', cat: 'cat', robot: 'robot', bunny: 'bunny', bear: 'bear', frog: 'frog' };
+const FUR = {
+  cat: ['#e8944a', '#8d8fa3', '#3a3a4a', '#f1e6d6'],
+  robot: ['#aab4c8', '#8fb5d6', '#d6a6c4', '#c9c27a'],
+  bunny: ['#f3ecec', '#cfc3c3', '#e8cfc0', '#b8a89a'],
+  bear: ['#8a5a3a', '#5a3a28', '#c49a6c', '#a87850'],
+  frog: ['#5dbb63', '#7acb4f', '#3f9f7a', '#8ad46a'],
+};
+function speciesFor(s) { return SPECIES.includes(s.style) ? s.style : SPECIES[hash(s.project || '') % SPECIES.length]; }
+
+// Head of a non-human character: same 12x10 head box and the same face states as the human one.
+function drawAnimalHead(cx, y, o, t) {
+  const f = o.fur, st = o.state, dark = '#2a1f2d', pink = '#ff9aa8';
+  const closed = (st === 'idle') || (t % 18 === 0);
+  const eyes = dy => {
+    if (closed) { rect(cx - 4, y + dy + 1, 2, 1, dark); rect(cx + 2, y + dy + 1, 2, 1, dark); }
+    else { rect(cx - 4, y + dy, 2, 3, dark); rect(cx + 2, y + dy, 2, 3, dark); rect(cx - 4, y + dy, 1, 1, '#fff'); rect(cx + 2, y + dy, 1, 1, '#fff'); }
+  };
+  const mouth = dy => { if (st === 'waiting') rect(cx - 1, y + dy, 2, 2, '#7a2a3a'); else if (st === 'done') rect(cx - 2, y + dy, 4, 1, '#7a2a3a'); else rect(cx - 1, y + dy + 1, 2, 1, '#7a2a3a'); };
+  if (o.species === 'cat') {
+    rect(cx - 6, y - 1, 3, 4, f); rect(cx + 3, y - 1, 3, 4, f); rect(cx - 5, y, 1, 2, pink); rect(cx + 4, y, 1, 2, pink);
+    rect(cx - 6, y + 2, 12, 10, f);
+    rect(cx - 1, y + 2, 1, 2, 'rgba(0,0,0,0.25)'); rect(cx + 1, y + 2, 1, 2, 'rgba(0,0,0,0.25)');
+    eyes(6); rect(cx - 1, y + 9, 2, 1, '#ff8fa3'); mouth(10);
+    rect(cx - 9, y + 8, 3, 1, '#fff'); rect(cx - 9, y + 10, 3, 1, '#fff'); rect(cx + 6, y + 8, 3, 1, '#fff'); rect(cx + 6, y + 10, 3, 1, '#fff');
+    rect(cx - 17, y + 16, 2, 6, f); rect(cx - 19, y + 12 + (t % 2), 2, 5, f);
+  } else if (o.species === 'robot') {
+    rect(cx - 6, y + 2, 12, 10, f); rect(cx - 6, y + 2, 12, 1, 'rgba(255,255,255,0.35)'); rect(cx - 6, y + 11, 12, 1, 'rgba(0,0,0,0.3)');
+    rect(cx, y - 3, 1, 5, '#6a7094');
+    rect(cx - 1, y - 4, 3, 2, st === 'waiting' ? (t % 2 ? '#ff6b6b' : '#7a2a2a') : (t % 2 ? '#80ed99' : '#2f6a45'));
+    rect(cx - 7, y + 6, 1, 3, '#6a7094'); rect(cx + 6, y + 6, 1, 3, '#6a7094');
+    rect(cx - 5, y + 5, 10, 4, '#10202a');
+    if (closed) { rect(cx - 4, y + 7, 3, 1, '#2fb3c9'); rect(cx + 1, y + 7, 3, 1, '#2fb3c9'); }
+    else { rect(cx - 4, y + 6, 3, 2, '#6fe9ff'); rect(cx + 1, y + 6, 3, 2, '#6fe9ff'); }
+    rect(cx - 3, y + 10, 6, 1, '#5a6384');
+    if (st === 'working') rect(cx - 3 + (t % 3) * 2, y + 10, 1, 1, '#c8f8ff');
+  } else if (o.species === 'bunny') {
+    rect(cx - 5, y - 6, 3, 8, f); rect(cx + 2, y - 6, 3, 8, f); rect(cx - 4, y - 5, 1, 6, '#ffb3c1'); rect(cx + 3, y - 5, 1, 6, '#ffb3c1');
+    rect(cx - 6, y + 2, 12, 10, f);
+    eyes(6); rect(cx - 1, y + 9, 2, 1, '#ff8fa3');
+    if (st === 'waiting') mouth(10); else rect(cx - 1, y + 10, 2, 2, '#fff');
+  } else if (o.species === 'bear') {
+    rect(cx - 7, y, 3, 3, f); rect(cx + 4, y, 3, 3, f); rect(cx - 6, y + 1, 1, 1, '#e0a070'); rect(cx + 5, y + 1, 1, 1, '#e0a070');
+    rect(cx - 6, y + 2, 12, 10, f);
+    rect(cx - 3, y + 7, 6, 5, '#e8c9a0'); rect(cx - 1, y + 8, 2, 1, dark);
+    eyes(4); mouth(9);
+  } else {
+    rect(cx - 6, y, 4, 4, f); rect(cx + 2, y, 4, 4, f);
+    rect(cx - 5, y + 1, 2, 2, '#fff'); rect(cx + 3, y + 1, 2, 2, '#fff');
+    rect(cx - 4, y + 2, 1, 1, closed ? '#fff' : dark); rect(cx + 4, y + 2, 1, 1, closed ? '#fff' : dark);
+    rect(cx - 6, y + 3, 12, 9, f);
+    rect(cx - 2, y + 6, 1, 1, '#2a5a2f'); rect(cx + 1, y + 6, 1, 1, '#2a5a2f');
+    rect(cx - 5, y + 10, 2, 1, pink); rect(cx + 3, y + 10, 2, 1, pink);
+    if (st === 'waiting') rect(cx - 2, y + 9, 4, 2, '#7a2a3a'); else rect(cx - 4, y + 9, 8, 1, '#2a5a2f');
+  }
+}
+
+// A seated chibi behind a laptop. cx = horizontal centre, cy = top of the head (logical pixels).
+function drawChar(cx, cy, o, t) {
+  const skin = o.skin, hair = o.hair, shirt = o.shirt, st = o.state;
+  const bob = (st === 'working' && t % 2 === 0) ? 1 : 0;
+  const y = cy + bob;
+  // body and arms (behind the desk)
+  rect(cx - 5, y + 12, 10, 8, shirt);
+  if (o.role === 'pa') { rect(cx - 4, y + 13, 8, 7, '#f4f7ff'); rect(cx - 1, y + 13, 2, 7, '#9ad0ff'); }
+  if (o.role === 'you') { rect(cx - 5, y + 12, 10, 8, '#23305e'); rect(cx - 1, y + 12, 2, 7, '#ff6b6b'); }
+  if (st === 'waiting') {
+    const w = t % 2;
+    rect(cx + 6, y + 6 + w, 2, 8, o.role === 'you' ? '#23305e' : shirt);
+    rect(cx + 6, y + 3 + w, 3, 3, skin);
+  } else {
+    rect(cx - 7, y + 13, 2, 5, o.role === 'you' ? '#23305e' : shirt);
+    rect(cx + 5, y + 13, 2, 5, o.role === 'you' ? '#23305e' : shirt);
+  }
+  const animal = o.species && o.species !== 'human' && o.role !== 'pa' && o.role !== 'you';
+  if (animal) drawAnimalHead(cx, y, o, t);
+  else {
+  // hair back and head
+  rect(cx - 7, y + 3, 14, 9, hair);
+  rect(cx - 6, y + 2, 12, 10, skin);
+  // hair top, style variants
+  rect(cx - 7, y, 14, 4, hair);
+  rect(cx - 5, y + 4, 3, 1, hair); rect(cx + 1, y + 4, 4, 1, hair);
+  rect(cx - 7, y + 4, 2, 5, hair); rect(cx + 5, y + 4, 2, 5, hair);
+  if (o.style === 0) { rect(cx - 4, y - 2, 2, 2, hair); rect(cx, y - 3, 2, 3, hair); rect(cx + 3, y - 2, 2, 2, hair); }
+  if (o.style === 1) { rect(cx - 2, y - 3, 5, 3, hair); rect(cx - 1, y - 4, 3, 1, hair); }
+  if (o.role === 'pa') { rect(cx - 8, y - 1, 16, 3, '#9ad0ff'); rect(cx - 3, y - 3, 6, 2, '#9ad0ff'); }
+  // face
+  const closed = (st === 'idle') || (t % 18 === 0);
+  if (o.role === 'you') {
+    rect(cx - 6, y + 7, 12, 3, '#10101c'); rect(cx - 1, y + 7, 2, 1, skin);
+    rect(cx - 5, y + 7, 2, 1, '#5b5f9a');
+  } else if (closed) {
+    rect(cx - 4, y + 8, 2, 1, '#2a1f2d'); rect(cx + 2, y + 8, 2, 1, '#2a1f2d');
+  } else {
+    rect(cx - 4, y + 7, 2, 3, '#2a1f2d'); rect(cx + 2, y + 7, 2, 3, '#2a1f2d');
+    rect(cx - 4, y + 7, 1, 1, '#fff'); rect(cx + 2, y + 7, 1, 1, '#fff');
+  }
+  rect(cx - 5, y + 10, 2, 1, '#ff9aa8'); rect(cx + 3, y + 10, 2, 1, '#ff9aa8');
+  if (st === 'done') { rect(cx - 2, y + 10, 4, 2, '#7a2a3a'); rect(cx - 1, y + 11, 2, 1, '#ff8fa3'); }
+  else if (st === 'waiting') { rect(cx - 1, y + 10, 2, 2, '#7a2a3a'); }
+  else rect(cx - 1, y + 11, 2, 1, '#7a2a3a');
+  }
+  // desk
+  rect(cx - 15, cy + 20, 30, 3, TH.deskTop);
+  rect(cx - 15, cy + 23, 30, 7, TH.deskFront);
+  rect(cx - 15, cy + 23, 30, 1, TH.deskEdge);
+  rect(cx - 13, cy + 30, 3, 3, TH.deskLeg); rect(cx + 10, cy + 30, 3, 3, TH.deskLeg);
+  // laptop back (hides the torso)
+  rect(cx - 7, cy + 14, 14, 7, '#4a4f6e'); rect(cx - 7, cy + 14, 14, 1, '#6a7094');
+  const glow = (st === 'working' || st === 'thinking');
+  rect(cx - 1, cy + 16, 2, 2, glow ? (t % 2 ? '#80ed99' : '#c9ffd9') : '#2f3350');
+  // typing hands
+  if (st === 'working' || (o.role === 'you' && o.typing)) {
+    rect(cx - 10, cy + 18 + (t % 2), 3, 2, skin); rect(cx + 7, cy + 19 - (t % 2), 3, 2, skin);
+  } else if (st !== 'waiting') {
+    rect(cx - 10, cy + 18, 3, 2, skin); rect(cx + 7, cy + 18, 3, 2, skin);
+  }
+  // status LED on the desk front
+  rect(cx - 2, cy + 25, 4, 2, STATE_COLOR[st] || '#444');
+}
+
+function bubble(cx, cy, label, bg, fg) {
+  const w = Math.max(14, label.length * 3 + 6);
+  rect(cx - w / 2 - 1, cy - 1, w + 2, 11, '#101020');
+  rect(cx - w / 2, cy, w, 9, bg);
+  rect(cx - 1, cy + 9, 3, 2, bg);
+  text(label, cx, cy + 4.6, fg, 11, { bold: true });
+}
+
+function decorate(o, cx, cy, t, now) {
+  const st = o.state;
+  if (st === 'waiting' && o.reason === 'question') bubble(cx, cy - 15, t % 2 ? '?' : '? ?', '#f9c74f', '#3a2a00');
+  else if (st === 'waiting') bubble(cx, cy - 15, t % 2 ? '!' : '! !', '#ff6b6b', '#fff');
+  else if (st === 'thinking') bubble(cx, cy - 15, ['.', '..', '...'][t % 3], '#fff', '#222');
+  else if (st === 'working') bubble(cx, cy - 15, cut(o.tool || '...', 9), '#d8ffe4', '#12351f');
+  else if (st === 'idle') { text(['z', 'zz', 'zzz'][Math.floor(t / 3) % 3], cx + 11, cy - 4 - (t % 3), '#aab', 12, { bold: true }); }
+  else if (st === 'done') {
+    const s = t % 2;
+    rect(cx - 12, cy + 2 + s, 2, 2, '#f9c74f'); rect(cx + 11, cy + 5 - s, 2, 2, '#f9c74f'); rect(cx - 9, cy - 3, 1, 1, '#fff6c0');
+  }
+  if (o.role === 'pa') {
+    const sw = (st === 'working') ? (t % 2) : 0;
+    rect(cx + 16 + sw, cy + 6, 2, 22, '#a07040');
+    rect(cx + 14 + sw, cy + 26, 6, 4, '#e8c75a');
+    if (st === 'working') { rect(cx + 22, cy + 24 - (t % 4) * 2, 2, 2, '#bfe9ff'); rect(cx + 26, cy + 20 - ((t + 2) % 4) * 2, 2, 2, '#fff'); }
+  }
+}
+
+function layout() {
+  DPR = window.devicePixelRatio || 1;
+  const prog = data.sessions.filter(s => s.role !== 'pa' && s.role !== 'you');
+  const need = cols => HEAD_H + Math.max(1, Math.ceil(prog.length / cols)) * CELL_H + 8;
+  let cols, xoff = 0;
+  if (focus) {
+    const wDev = Math.floor(innerWidth * DPR), hDev = Math.floor(innerHeight * DPR);
+    let k = Math.max(1, Math.floor(8 * DPR));
+    for (; k > 1; k--) {
+      const c = Math.max(2, Math.floor(Math.ceil(wDev / k) / CELL_W));
+      if (need(c) <= Math.ceil(hDev / k)) break;
+    }
+    S = k / DPR;
+    FS = Math.max(0.7, S / 3);
+    LW = Math.ceil(wDev / k);
+    cols = Math.max(2, Math.floor(LW / CELL_W));
+    LH = Math.max(Math.ceil(hDev / k), need(cols));
+    xoff = Math.floor((LW - cols * CELL_W) / 2);
+  } else {
+    FS = 1;
+    const cw = Math.max(320, document.querySelector('main').clientWidth - 8);
+    S = cw >= 768 ? 3 : (cw >= 512 ? 2 : 1);
+    cols = Math.max(2, Math.floor(cw / (CELL_W * S)));
+    LW = cols * CELL_W;
+    LH = need(cols);
+  }
+  cv.style.width = LW * S + 'px'; cv.style.height = LH * S + 'px';
+  const w = Math.round(LW * S * DPR), h = Math.round(LH * S * DPR);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  return { cols, xoff, prog, pas: data.sessions.filter(s => s.role === 'pa') };
+}
+
+/** Small deterministic integer hash, so skylines and lit windows stay put between frames. */
+function ih(n) { n = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); n ^= n >>> 13; n = Math.imul(n, 0xc2b2ae35); n ^= n >>> 16; return n >>> 0; }
+
+// Rainy city at night: purple wall, panorama window with skyline and rain, string lights, teal tiles.
+function drawNight(t) {
+  rect(0, 0, LW, WALL_H, '#241447');
+  rect(0, 0, LW, 7, '#1a0f38');
+  rect(5, 8, LW - 10, 38, '#1e2c63');
+  rect(5, 20, LW - 10, 12, '#1f4478');
+  rect(5, 30, LW - 10, 16, '#2a6f95');
+  for (let x = 5, i = 0; x < LW - 8; x += 7, i++) { const h = 6 + ih(i) % 14; rect(x, 46 - h, 6, h, '#17275a'); }
+  for (let x = 7, i = 100; x < LW - 20; x += 11, i++) {
+    const h = 5 + ih(i) % 16;
+    rect(x, 46 - h, 9, h, '#0f1b45');
+    for (let yy = 46 - h + 2; yy < 45; yy += 3) for (let xx = x + 1; xx < x + 8; xx += 3) {
+      const r = ih(xx * 131 + yy * 7);
+      if (r % 5 < 2) rect(xx, yy, 1, 1, r % 3 === 0 ? '#ff8a9a' : '#ffd27a');
+    }
+  }
+  const span = LW - 12;
+  for (let i = 0; i < Math.floor(LW / 9); i++) {
+    const x = 5 + (ih(i + 500) % span + Math.floor(t / 2)) % span, y = 8 + (ih(i + 900) % 38 + t * 4) % 38;
+    rect(x, y, 1, 3, '#7fb8de');
+  }
+  const pw = (LW - 10) / 4;
+  for (let k = 0; k <= 4; k++) rect(Math.round(5 + k * pw) - 1, 8, 2, 38, '#2b8aa8');
+  rect(5, 29, LW - 10, 1, '#2b8aa8'); rect(5, 7, LW - 10, 1, '#2b8aa8');
+  rect(5, 46, LW - 10, 4, '#12204f'); rect(5, 46, LW - 10, 1, '#2b8aa8');
+  for (let x = 6, i = 0; x < LW - 4; x += 14, i++) {
+    rect(x - 1, 2, 5, 1, '#3a2a60');
+    rect(x, 3, 3, 3, (t + i) % 6 !== 0 ? (i % 2 ? '#ff8a7a' : '#ffd27a') : '#7a4a4a');
+  }
+  rect(0, WALL_H, LW, LH - WALL_H, '#1f4570');
+  rect(0, WALL_H, LW, 4, '#2a6a94');
+  for (let y = WALL_H + 4, r = 0; y < LH; y += 20, r++) {
+    rect(0, y, LW, 1, '#2b5f8c');
+    for (let x = (r % 2) * 16; x < LW; x += 32) rect(x, y, 1, 20, '#2b5f8c');
+  }
+  // leafy plant (left) and floor lamp (right)
+  rect(5, 41, 9, 11, '#3a2a5a'); rect(5, 41, 9, 2, '#52407a');
+  rect(2, 25, 5, 12, '#2b8f8f'); rect(8, 17, 5, 22, '#35a6a0'); rect(13, 27, 5, 11, '#2b8f8f'); rect(7, 34, 4, 8, '#1f6f74');
+  rect(LW - 11, 28, 2, 24, '#2a2250'); rect(LW - 16, 23, 10, 5, '#ff9a5a'); rect(LW - 14, 28, 6, 2, '#ffd0a0');
+}
+
+// Rusty control room at sunset: olive wall, red blinds, glowing cyan screen, exit sign, dark checker floor.
+function drawControl(t) {
+  rect(0, 0, LW, WALL_H, '#2c3d36');
+  rect(0, 0, LW, 5, '#24322c');
+  for (let x = 14, i = 0; x < LW - 10; x += 63, i++) {
+    const h = 6 + ih(i + 7) % 10;
+    rect(x - 2, 4, 6, 2, '#6a4326'); rect(x, 5, 2, h, '#7a4a2a'); rect(x + 1, 5, 1, h + 3, '#5a3a22');
+  }
+  const n = Math.max(2, Math.floor((LW - 120) / 90));
+  const gap = (LW - 90) / n;
+  const wins = [];
+  for (let i = 0; i < n; i++) {
+    const x = Math.round(44 + i * gap), w = Math.max(30, Math.min(46, Math.round(gap - 18)));
+    wins.push([x, w]);
+    rect(x - 2, 14, w + 4, 33, '#1a1f1d');
+    rect(x, 16, w, 28, '#f28a52'); rect(x, 16, w, 9, '#c94f46'); rect(x, 31, w, 13, '#f2b362');
+    for (let b = 0, bx = x; bx < x + w - 4; b++, bx += 7) {
+      const h = 6 + ih(i * 31 + b) % 12;
+      rect(bx, 44 - h, 6, h, '#6a2f35');
+      if (h > 9) rect(bx + 2, 44 - h + 3, 1, 1, '#ffd27a');
+    }
+    const drop = 9 + (i % 2) * 8;
+    for (let yy = 16; yy < 16 + drop; yy += 3) { rect(x, yy, w, 2, '#b3402e'); rect(x, yy + 2, w, 1, '#6e2420'); }
+    rect(x - 3, 46, w + 6, 3, '#394a43');
+  }
+  rect(6, 7, 22, 10, '#13261c'); rect(7, 8, 20, 8, '#1f7a45'); text('EXIT', 17, 12.4, '#c8ffd8', 7, { bold: true });
+  const sx = LW - 34, flick = t % 7 === 0 ? 1 : 0;
+  rect(sx - 1, 21, 22, 16, '#0e2a33'); rect(sx, 22, 20, 14, '#2fb3c9');
+  for (let k = 0; k < 4; k++) rect(sx + 2, 24 + k * 3, 16 - ((k + flick) % 2) * 6, 1, '#c8f8ff');
+  rect(LW - 18, 40, 6, 8, '#9a5a3a'); rect(LW - 17, 34, 1, 7, '#3fa65a'); rect(LW - 19, 32, 5, 4, '#e86a9a');
+  rect(0, WALL_H, LW, LH - WALL_H, '#2a3833');
+  for (let y = WALL_H, r = 0; y < LH; y += 16, r++) for (let x = (r % 2) * 16; x < LW; x += 32) rect(x, y, 16, 16, '#25312d');
+  rect(0, WALL_H, LW, 2, '#1b2622');
+  wins.forEach(([x, w]) => { rect(x, WALL_H + 2, w, 24, 'rgba(255,160,80,0.10)'); rect(x + 6, WALL_H + 2, w - 12, 12, 'rgba(255,160,80,0.10)'); });
+}
+
+function drawBackground(t, now) {
+  if (themeKey === 'control') drawControl(t); else drawNight(t);
+  const label = 'OFFICE BOARD';
+  const pw = Math.ceil(label.length * 6.4 * FS / S) + 10, px = Math.round(LW / 2 - pw / 2);
+  rect(px - 1, 1, pw + 2, 12, '#0c0a1e'); rect(px, 2, pw, 10, themeKey === 'night' ? '#3a1d5a' : '#1c2a25');
+  text(label, LW / 2, 7.4, themeKey === 'night' ? '#ff8ab0' : '#8cf5ff', 9, { bold: true });
+  // wall clock
+  const d = new Date(), cx = LW - 14;
+  rect(cx - 6, 6, 12, 12, '#fff'); rect(cx - 5, 7, 10, 10, '#f1f1ff');
+  rect(cx, 8, 1, 5, '#222'); rect(cx, 12, 3 * (((d.getMinutes() % 60) < 30) ? 1 : -1) || 1, 1, '#d33');
+}
+
+function render(ts) {
+  const t = Math.floor(ts / 250);
+  const now = Date.now() / 1000;
+  const L = layout();
+  ctx.setTransform(S * DPR, 0, 0, S * DPR, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  drawBackground(t, now);
+  hits = [];
+  // You (boss) at the top-left of the header area
+  const youO = { role: 'you', skin: SKIN[0], hair: '#1b1b28', shirt: '#23305e', style: 2, state: data.you.typing ? 'working' : 'idle', typing: data.you.typing };
+  const ycx = 44, ycy = 48;
+  drawChar(ycx, ycy, youO, t);
+  if (data.you.typing) bubble(ycx, ycy - 15, '...', '#fff', '#222');
+  text('YOU', ycx, ycy + 39, '#ffe08a', 11, { bold: true });
+  text('the boss', ycx, ycy + 47, '#9aa0c8', 9);
+  hits.push({ x: ycx - 15, y: ycy, w: 30, h: 36, tip: 'You\n' + (data.you.lastPromptAgo != null ? 'last prompt ' + ago(data.you.lastPromptAgo) + ' ago' : 'no prompt yet') });
+  // PA corner: from the right edge leftwards
+  L.pas.slice(0, 4).forEach((s, i) => {
+    const cx = LW - 48 - i * 64, cy = 48;
+    drawSession(s, cx, cy, t, now, true);
+  });
+  if (!L.pas.length) { text('PA', LW - 48, 62, '#6c7099', 11, { bold: true }); text('(no assistant chat)', LW - 48, 72, '#6c7099', 9); }
+  // programmers
+  L.prog.forEach((s, i) => {
+    const col = i % L.cols, row = Math.floor(i / L.cols);
+    drawSession(s, L.xoff + col * CELL_W + CELL_W / 2, HEAD_H + row * CELL_H + 14, t, now, false);
+  });
+  if (!data.sessions.length) {
+    const msg = data.source === 'ok' ? 'No active chats' : 'Waiting for data...';
+    text(msg, LW / 2, HEAD_H + 30, '#9aa0c8', 14, { bold: true });
+  }
+  requestAnimationFrame(r => setTimeout(() => render(performance.now()), 120));
+}
+
+// Running subagents as tiny helpers standing beside their chat's desk (left of the PA's, right of the others').
+function drawMinis(s, cx, cy, t, now, isPa) {
+  (s.subagent_list || []).slice(0, 3).forEach((a, i) => {
+    const h = hash(s.id + (a.label || '') + i);
+    const x = isPa ? cx - 23 - i * 9 : cx + 18 + i * 9;
+    const y = cy + 15 + ((t + i) % 2);
+    const shirt = SHIRT[h % SHIRT.length], hair = HAIR[(h >> 4) % HAIR.length];
+    rect(x, y + 13, 7, 1, 'rgba(0,0,0,0.25)');
+    rect(x + 3, y - 2, 1, 1, t % 2 ? '#f9c74f' : '#fff6c0');
+    rect(x, y, 7, 3, hair);
+    rect(x + 1, y + 3, 5, 4, SKIN[h % 3]);
+    rect(x + 2, y + 4, 1, 1, '#2a1f2d'); rect(x + 4, y + 4, 1, 1, '#2a1f2d');
+    rect(x + 1, y + 7, 5, 4, shirt);
+    rect(x + 1, y + 11, 2, 2, '#2a2f55'); rect(x + 4, y + 11, 2, 2, '#2a2f55');
+    hits.push({ x: x - 1, y: y - 3, w: 9, h: 17, tip: 'Subagent (' + a.kind + ')' + (a.label ? ': ' + a.label : '') + '\nrunning ' + ago(now - a.since) + '\nhelping: ' + s.title });
+  });
+}
+
+function drawSession(s, cx, cy, t, now, isPa) {
+  const h = hash(s.id);
+  const species = isPa || s.role === 'pa' ? 'human' : speciesFor(s);
+  const fur = species === 'human' ? null : FUR[species][(h >> 5) % 4];
+  const o = { role: isPa ? 'pa' : s.role, species, fur, skin: fur || SKIN[h % 3], hair: HAIR[(h >> 3) % HAIR.length], shirt: SHIRT[(h >> 7) % SHIRT.length], style: (h >> 11) % 3, state: s.state, reason: s.reason, tool: s.tool };
+  const tt = t + (h % 7);
+  drawChar(cx, cy, o, tt);
+  decorate(o, cx, cy, t, now);
+  const asking = s.state === 'waiting' && s.reason === 'question';
+  const color = asking ? '#f9c74f' : (STATE_COLOR[s.state] || '#aaa');
+  const lab = { working: 'typing', thinking: 'thinking', waiting: asking ? 'waiting for your answer' : 'waiting for approval', done: 'done ' + ago(now - s.since), idle: 'idle ' + ago(now - s.last), gone: 'left' }[s.state] || s.state;
+  text(cut(s.title, 22), cx, cy + 38, '#fff', 11, { bold: true });
+  text(cut(lab + (s.subagents ? ' +' + s.subagents + ' agents' : ''), 26), cx, cy + 46, color, 10);
+  text(cut(s.project, 22), cx, cy + 54, '#7b81b3', 9);
+  drawMinis(s, cx, cy, t, now, isPa);
+  hits.push({ s, x: cx - 15, y: cy, w: 30, h: 56, tip: s.title + '\n' + (isPa ? 'PA' : 'Programmer') + (s.preset ? ' (preset ' + s.preset + ')' : '') + '\nproject: ' + s.project + (isPa ? '' : ' (character: ' + SPECIES_NAME[species] + ')') + '\nstatus: ' + lab + (s.tool ? ' · ' + s.tool : '') + '\nlast event ' + ago(now - s.last) + ' ago\nsession ' + s.short });
+}
+
+async function poll() {
+  try {
+    const r = await fetch('/api/state', { cache: 'no-store' });
+    data = await r.json();
+    fetchFailed = false;
+  } catch (e) { fetchFailed = true; }
+  const b = document.getElementById('banner');
+  if (fetchFailed) { b.style.display = 'block'; b.textContent = 'Cannot reach the Office Board server. Start it from the GoriMouse panel, or run office/start.sh in a terminal.'; }
+  else if (data.source !== 'ok') { b.style.display = 'block'; b.textContent = 'The Office Board database cannot be read. Try restarting the server.'; }
+  else b.style.display = 'none';
+  const w = data.sessions.filter(s => s.state === 'working' || s.state === 'thinking').length;
+  const q = data.sessions.filter(s => s.state === 'waiting').length;
+  document.getElementById('c-work').textContent = w + ' working';
+  document.getElementById('c-work').className = 'chip' + (w ? ' ok' : '');
+  document.getElementById('c-wait').textContent = q + ' waiting for you';
+  document.getElementById('c-wait').className = 'chip' + (q ? ' warn' : '');
+  document.getElementById('c-all').textContent = data.sessions.length + ' chat';
+  document.title = (q ? '(' + q + ') ' : '') + 'Office Board';
+  renderPins();
+}
+
+function hitAt(e) {
+  const r = cv.getBoundingClientRect();
+  const x = (e.clientX - r.left) / S, y = (e.clientY - r.top) / S;
+  return hits.find(k => x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h);
+}
+cv.addEventListener('mousemove', e => {
+  const h = hitAt(e);
+  cv.classList.toggle('clickable', !!(h && h.s));
+  if (h) { tip.style.display = 'block'; tip.textContent = h.tip + (h.s ? '\n(click to call this chat)' : ''); tip.style.left = Math.min(e.clientX + 14, innerWidth - 350) + 'px'; tip.style.top = e.clientY + 14 + 'px'; }
+  else tip.style.display = 'none';
+});
+cv.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+cv.addEventListener('click', e => {
+  const h = hitAt(e);
+  if (h && h.s) openModal({ local_id: h.s.local_id, title: h.s.title, prompts: h.s.prompts, meta: stateLabel(h.s.state, h.s.reason) + ' · project ' + h.s.project + (h.s.subagents ? ' · ' + h.s.subagents + ' subagents running' : '') });
+});
+
+// Calling a chat back. The app has no deep link that fills the prompt box of an existing chat (claude://code/continue
+// only takes ?session=), so the prompt goes to the clipboard and the chat is opened for a paste.
+const modal = document.getElementById('modal');
+const mText = document.getElementById('m-text');
+const mMsg = document.getElementById('m-msg');
+let modalChat = null;
+function stateLabel(st, reason) {
+  if (!st) return 'not on the board';
+  return { working: 'typing', thinking: 'thinking', waiting: reason === 'question' ? 'waiting for your answer' : 'waiting for approval', done: 'done', idle: 'idle', gone: 'left' }[st] || st;
+}
+function draftKey(c) { return 'office-board-draft:' + (c.local_id || c.title); }
+function openModal(c) {
+  modalChat = c;
+  document.getElementById('m-title').textContent = c.title;
+  document.getElementById('m-meta').textContent = c.meta || '';
+  const chips = document.getElementById('m-chips');
+  chips.textContent = '';
+  (c.prompts || []).forEach(p => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = p.label; b.title = p.text;
+    b.addEventListener('click', () => { mText.value = p.text; mText.focus(); });
+    chips.appendChild(b);
+  });
+  let draft = '';
+  try { draft = localStorage.getItem(draftKey(c)) || ''; } catch (e) { /* storage blocked: no remembered draft */ }
+  mText.value = draft;
+  const can = !!c.local_id;
+  document.getElementById('m-go').disabled = !can;
+  document.getElementById('m-open').disabled = !can;
+  mMsg.textContent = can ? '' : 'This chat has no link to the desktop app (probably started from the CLI), so it can only be copied.';
+  modal.classList.add('open');
+  mText.focus();
+}
+function closeModal() { modal.classList.remove('open'); modalChat = null; }
+async function copyPrompt() {
+  const v = mText.value;
+  if (!v.trim()) return false;
+  try { localStorage.setItem(draftKey(modalChat), v); } catch (e) { /* storage blocked: the draft is not remembered */ }
+  try { await navigator.clipboard.writeText(v); return true; } catch (e) { /* no clipboard permission: fall back below */ }
+  mText.select();
+  try { return document.execCommand('copy'); } catch (e) { return false; }
+}
+function openChat() { window.location.href = 'claude://code/continue?session=' + encodeURIComponent(modalChat.local_id); }
+document.getElementById('m-go').addEventListener('click', async () => {
+  const ok = await copyPrompt();
+  mMsg.textContent = ok ? 'Prompt copied. Once the chat opens: press ⌘V, then Enter.' : 'Prompt is empty or could not be copied; the chat is still opened.';
+  openChat();
+});
+document.getElementById('m-open').addEventListener('click', () => { mMsg.textContent = 'Opening the chat in the Claude app...'; openChat(); });
+document.getElementById('m-copy').addEventListener('click', async () => { mMsg.textContent = (await copyPrompt()) ? 'Prompt copied.' : 'Prompt is empty or could not be copied.'; });
+document.getElementById('m-close').addEventListener('click', closeModal);
+modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+function applyFocus(on) {
+  focus = on;
+  document.body.classList.toggle('focus', on);
+  tip.style.display = 'none';
+  try { localStorage.setItem('office-board-focus', on ? '1' : '0'); } catch (e) { /* storage blocked: the mode lasts until reload */ }
+}
+document.getElementById('focus-btn').addEventListener('click', () => applyFocus(true));
+document.getElementById('focus-exit').addEventListener('click', () => applyFocus(false));
+document.addEventListener('keydown', e => {
+  const open = modal.classList.contains('open');
+  const typing = /^(TEXTAREA|INPUT)$/.test((document.activeElement || {}).tagName || '');
+  if (e.key === 'Escape') { if (open) closeModal(); else if (focus) applyFocus(false); }
+  else if ((e.key === 'f' || e.key === 'F') && !typing && !open && !e.metaKey && !e.ctrlKey && !e.altKey) applyFocus(!focus);
+});
+// The mode is remembered per browser (the menu bar widget keeps its own); #focus / #normal in the address override it.
+let startFocus = false;
+try { startFocus = localStorage.getItem('office-board-focus') === '1'; } catch (e) { /* storage blocked: start in the full view */ }
+if (location.hash === '#focus') startFocus = true; else if (location.hash === '#normal') startFocus = false;
+applyFocus(startFocus);
+
+let pinsSig = '';
+function renderPins() {
+  const sec = document.getElementById('pins'), row = document.getElementById('pins-row');
+  const pins = data.pinned || [];
+  const sig = JSON.stringify(pins.map(p => [p.local_id, p.title, p.state, p.reason, p.subagents, Math.floor(p.last / 60), Math.floor(data.now / 60)]));
+  sec.style.display = pins.length ? 'block' : 'none';
+  if (sig === pinsSig) return;
+  pinsSig = sig;
+  row.textContent = '';
+  pins.forEach(p => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pin';
+    const dot = document.createElement('span'); dot.className = 'dot';
+    dot.style.background = p.state === 'waiting' && p.reason === 'question' ? '#f9c74f' : (STATE_COLOR[p.state] || '#6c7099');
+    const t = document.createElement('span'); t.className = 't'; t.textContent = p.title;
+    const sub = document.createElement('span'); sub.className = 'sub';
+    sub.textContent = (p.state ? stateLabel(p.state, p.reason) : 'idle ' + ago(data.now - p.last)) + (p.subagents ? ' +' + p.subagents : '');
+    b.append(dot, t, sub);
+    b.addEventListener('click', () => openModal({ local_id: p.local_id, title: p.title, prompts: p.prompts, meta: 'Pinned · ' + stateLabel(p.state, p.reason) + (p.subagents ? ' · ' + p.subagents + ' subagents running' : '') }));
+    row.appendChild(b);
+  });
+}
+setInterval(() => { document.getElementById('clock').textContent = new Date().toLocaleTimeString(); }, 1000);
+setInterval(poll, 2000);
+document.getElementById('theme-btn').addEventListener('click', () => applyTheme(themeKey === 'night' ? 'control' : 'night'));
+applyTheme(themeKey);
+poll();
+render(performance.now());
+</script>
+</body>
+</html>

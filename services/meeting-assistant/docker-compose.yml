@@ -1,0 +1,47 @@
+# Optional deployment path. For local use, run uvicorn directly (see README.md).
+#
+# Run:   docker compose up -d --build
+# With automatic HTTPS (Caddy):   docker compose --profile caddy up -d --build
+#
+# Without the caddy profile the app is only exposed on 127.0.0.1:${PORT}, which suits a server that
+# already has a reverse proxy (nginx/Caddy) forwarding to that port.
+# getDisplayMedia (tab recording) needs HTTPS, unless it is accessed through localhost.
+
+services:
+  processor:
+    build:
+      context: ./processor
+      args:
+        WITH_WHISPER: ${WITH_WHISPER:-1}
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      TZ: ${TZ:-UTC}
+    volumes:
+      - meeting-data:/data
+    ports:
+      - "127.0.0.1:${PORT:-8000}:8000"
+    cpus: ${PROCESSOR_CPUS:-6}
+    mem_limit: ${PROCESSOR_MEM:-8g}
+    restart: unless-stopped
+
+  caddy:
+    profiles: ["caddy"]
+    image: caddy:2
+    depends_on:
+      - processor
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  meeting-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,16 @@
+{
+  "default": "programmer",
+  "presets": {},
+  "projects": {},
+  "project_styles": {},
+  "overrides": {},
+  "stale_minutes": 120,
+  "stale_waiting_minutes": 360,
+  "done_minutes": 10,
+  "quick_prompts": [
+    { "label": "Approve", "text": "Approved, go ahead." },
+    { "label": "Continue", "text": "Continue." },
+    { "label": "Run the tests", "text": "Run the tests and report the result." }
+  ],
+  "chat_prompts": []
+}
